@@ -1,0 +1,613 @@
+{% extends "base.html" %}
+
+{% block title %}Добавление операции{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="card">
+        <div class="card-header">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h2 class="card-title">Добавление новой операции</h2>
+                <div>
+                    <a href="{{ url_for('operations') }}" class="btn btn-secondary">
+                        ← Назад к операциям
+                    </a>
+                </div>
+            </div>
+        </div>
+        
+        <div class="operation-form-container">
+            <form method="POST" id="operation-form" class="operation-form">
+                <!-- Тип операции -->
+                <div class="form-section">
+                    <h3>1. Тип операции</h3>
+                    <div class="operation-types">
+                        <div class="operation-type-card">
+                            <input type="radio" 
+                                   id="type_incoming" 
+                                   name="operation_type" 
+                                   value="incoming"
+                                   checked
+                                   onchange="showRelevantFields()">
+                            <label for="type_incoming">
+                                <div class="type-icon">📥</div>
+                                <div class="type-content">
+                                    <h4>Приход товара</h4>
+                                    <p>Поступление товара на склад</p>
+                                </div>
+                            </label>
+                        </div>
+                        
+                        <div class="operation-type-card">
+                            <input type="radio" 
+                                   id="type_outgoing" 
+                                   name="operation_type" 
+                                   value="outgoing"
+                                   onchange="showRelevantFields()">
+                            <label for="type_outgoing">
+                                <div class="type-icon">📤</div>
+                                <div class="type-content">
+                                    <h4>Расход товара</h4>
+                                    <p>Отгрузка товара со склада</p>
+                                </div>
+                            </label>
+                        </div>
+                        
+                        <div class="operation-type-card">
+                            <input type="radio" 
+                                   id="type_move" 
+                                   name="operation_type" 
+                                   value="move"
+                                   onchange="showRelevantFields()">
+                            <label for="type_move">
+                                <div class="type-icon">🔄</div>
+                                <div class="type-content">
+                                    <h4>Перемещение</h4>
+                                    <p>Перемещение товара между ячейками</p>
+                                </div>
+                            </label>
+                        </div>
+                        
+                        <div class="operation-type-card">
+                            <input type="radio" 
+                                   id="type_adjustment" 
+                                   name="operation_type" 
+                                   value="adjustment"
+                                   onchange="showRelevantFields()">
+                            <label for="type_adjustment">
+                                <div class="type-icon">⚖️</div>
+                                <div class="type-content">
+                                    <h4>Корректировка</h4>
+                                    <p>Исправление количества товара</p>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Выбор товара -->
+                <div class="form-section">
+                    <h3>2. Выбор товара</h3>
+                    <div class="form-group">
+                        <label for="product_search">Поиск товара</label>
+                        <div class="search-container">
+                            <input type="text" 
+                                   id="product_search" 
+                                   class="form-control"
+                                   placeholder="Введите название или артикул товара..."
+                                   autocomplete="off">
+                            <div class="search-results" id="product_results"></div>
+                        </div>
+                        
+                        <div class="selected-product" id="selected_product" style="display: none;">
+                            <div class="product-info">
+                                <h4 id="selected_product_name"></h4>
+                                <div class="product-details">
+                                    <span id="selected_product_article"></span>
+                                    <span id="selected_product_group"></span>
+                                    <span id="selected_product_quantity"></span>
+                                </div>
+                            </div>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="clearProductSelection()">
+                                Изменить
+                            </button>
+                        </div>
+                        
+                        <input type="hidden" id="product_id" name="product_id" required>
+                    </div>
+                    
+                    <div class="product-placements" id="product_placements" style="display: none;">
+                        <h4>Текущие размещения товара:</h4>
+                        <div class="placements-list" id="placements_list"></div>
+                    </div>
+                </div>
+                
+                <!-- Количество товара -->
+                <div class="form-section">
+                    <h3>3. Количество товара</h3>
+                    <div class="form-group">
+                        <label for="quantity">Количество *</label>
+                        <input type="number" 
+                               id="quantity" 
+                               name="quantity" 
+                               class="form-control"
+                               min="1"
+                               required
+                               placeholder="Введите количество">
+                    </div>
+                </div>
+                
+                <!-- Местоположение -->
+                <div class="form-section" id="location_section">
+                    <h3>4. Местоположение</h3>
+                    
+                    <!-- Для перемещения: Откуда -->
+                    <div class="location-group" id="from_location_group" style="display: none;">
+                        <h4>Откуда (исходная ячейка)</h4>
+                        <div class="form-group">
+                            <label for="from_cell_search">Поиск ячейки</label>
+                            <div class="search-container">
+                                <input type="text" 
+                                       id="from_cell_search" 
+                                       class="form-control"
+                                       placeholder="Введите номер ячейки или местоположение..."
+                                       autocomplete="off">
+                                <div class="search-results" id="from_cell_results"></div>
+                            </div>
+                            <input type="hidden" id="from_cell_id" name="from_cell_id">
+                        </div>
+                    </div>
+                    
+                    <!-- Куда (для прихода, перемещения, корректировки) -->
+                    <div class="location-group" id="to_location_group">
+                        <h4 id="to_location_title">Куда (целевая ячейка)</h4>
+                        <div class="form-group">
+                            <label for="to_cell_search">Поиск ячейки</label>
+                            <div class="search-container">
+                                <input type="text" 
+                                       id="to_cell_search" 
+                                       class="form-control"
+                                       placeholder="Введите номер ячейки или местоположение..."
+                                       autocomplete="off">
+                                <div class="search-results" id="to_cell_results"></div>
+                            </div>
+                            <input type="hidden" id="cell_id" name="cell_id">
+                        </div>
+                        
+                        <!-- Информация о загруженности ячейки -->
+                        <div class="cell-info" id="cell_info" style="display: none;">
+                            <div class="cell-load">
+                                <div class="load-label">Загруженность:</div>
+                                <div class="load-bar">
+                                    <div class="load-fill" id="cell_load_fill"></div>
+                                </div>
+                                <div class="load-percent" id="cell_load_percent"></div>
+                            </div>
+                            <div class="cell-capacity" id="cell_capacity"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Примечания -->
+                <div class="form-section">
+                    <h3>5. Примечания (необязательно)</h3>
+                    <div class="form-group">
+                        <textarea id="notes" 
+                                  name="notes" 
+                                  class="form-control"
+                                  rows="3"
+                                  placeholder="Добавьте примечания к операции..."></textarea>
+                    </div>
+                </div>
+                
+                <!-- Кнопки отправки -->
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary btn-lg" id="submit_btn">
+                        📝 Добавить операцию
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="previewOperation()">
+                        👁️ Предпросмотр
+                    </button>
+                    <a href="{{ url_for('operations') }}" class="btn btn-outline">
+                        Отмена
+                    </a>
+                </div>
+            </form>
+            
+            <!-- Предпросмотр операции -->
+            <div class="operation-preview" id="operation_preview" style="display: none;">
+                <h3>Предпросмотр операции</h3>
+                <div class="preview-content" id="preview_content"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Глобальные переменные
+let selectedProduct = null;
+let selectedFromCell = null;
+let selectedToCell = null;
+
+// Показать/скрыть соответствующие поля в зависимости от типа операции
+function showRelevantFields() {
+    const type = document.querySelector('input[name="operation_type"]:checked').value;
+    
+    // Откуда
+    const fromGroup = document.getElementById('from_location_group');
+    const toGroup = document.getElementById('to_location_group');
+    const toTitle = document.getElementById('to_location_title');
+    
+    if (type === 'move') {
+        fromGroup.style.display = 'block';
+        toGroup.style.display = 'block';
+        toTitle.textContent = 'Куда (целевая ячейка)';
+    } else if (type === 'outgoing') {
+        fromGroup.style.display = 'block';
+        toGroup.style.display = 'none';
+    } else {
+        fromGroup.style.display = 'none';
+        toGroup.style.display = 'block';
+        toTitle.textContent = type === 'incoming' ? 'Куда разместить' : 'Ячейка для корректировки';
+    }
+    
+    // Обновить предпросмотр если есть данные
+    if (selectedProduct || selectedFromCell || selectedToCell) {
+        updatePreview();
+    }
+}
+
+// Поиск товаров
+document.getElementById('product_search').addEventListener('input', function() {
+    const query = this.value.trim();
+    const resultsDiv = document.getElementById('product_results');
+    
+    if (query.length < 2) {
+        resultsDiv.style.display = 'none';
+        return;
+    }
+    
+    fetch(`/api/products/search?q=${encodeURIComponent(query)}`)
+        .then(response => response.json())
+        .then(products => {
+            if (products.length === 0) {
+                resultsDiv.innerHTML = '<div class="search-result-item">Товары не найдены</div>';
+            } else {
+                resultsDiv.innerHTML = products.map(product => `
+                    <div class="search-result-item" onclick="selectProduct(${product.id}, '${product.name}', '${product.article}', '${product.group}', '${product.measure}', ${product.current_quantity})">
+                        <h5>${product.name}</h5>
+                        <p>Артикул: ${product.article} | Категория: ${product.group} | На складе: ${product.current_quantity} ${product.measure}</p>
+                    </div>
+                `).join('');
+            }
+            resultsDiv.style.display = 'block';
+        })
+        .catch(error => {
+            console.error('Ошибка поиска товаров:', error);
+            resultsDiv.innerHTML = '<div class="search-result-item">Ошибка поиска</div>';
+            resultsDiv.style.display = 'block';
+        });
+});
+
+// Выбор товара
+function selectProduct(id, name, article, group, measure, quantity) {
+    selectedProduct = { id, name, article, group, measure, quantity };
+    
+    document.getElementById('product_search').value = '';
+    document.getElementById('product_results').style.display = 'none';
+    document.getElementById('product_id').value = id;
+    
+    // Показать информацию о выбранном товаре
+    document.getElementById('selected_product_name').textContent = name;
+    document.getElementById('selected_product_article').textContent = `Арт: ${article}`;
+    document.getElementById('selected_product_group').textContent = group;
+    document.getElementById('selected_product_quantity').textContent = `На складе: ${quantity} ${measure}`;
+    document.getElementById('selected_product').style.display = 'flex';
+    
+    // Загрузить размещения товара
+    loadProductPlacements(id);
+    
+    // Обновить предпросмотр
+    updatePreview();
+}
+
+// Загрузить размещения товара
+function loadProductPlacements(productId) {
+    fetch(`/api/product/${productId}/placements`)
+        .then(response => response.json())
+        .then(placements => {
+            const listDiv = document.getElementById('placements_list');
+            const container = document.getElementById('product_placements');
+            
+            if (placements.length === 0) {
+                listDiv.innerHTML = '<p>Товар не размещен на складе</p>';
+                container.style.display = 'block';
+                return;
+            }
+            
+            listDiv.innerHTML = placements.map(placement => `
+                <div class="placement-card">
+                    <h5>${placement.location}</h5>
+                    <p><strong>Количество:</strong> ${placement.quantity} шт.</p>
+                    <p><strong>Обновлено:</strong> ${placement.last_updated}</p>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="usePlacement(${placement.cell_id}, '${placement.location}', ${placement.quantity})">
+                        Использовать это размещение
+                    </button>
+                </div>
+            `).join('');
+            
+            container.style.display = 'block';
+        })
+        .catch(error => {
+            console.error('Ошибка загрузки размещений:', error);
+        });
+}
+
+// Использовать существующее размещение
+function usePlacement(cellId, location, quantity) {
+    // Установить ячейку как целевую или исходную в зависимости от типа операции
+    const type = document.querySelector('input[name="operation_type"]:checked').value;
+    
+    if (type === 'outgoing' || type === 'move') {
+        // Для расхода или перемещения - это исходная ячейка
+        selectFromCell(cellId, location);
+    } else {
+        // Для прихода или корректировки - это целевая ячейка
+        selectToCell(cellId, location);
+    }
+    
+    // Установить рекомендуемое количество
+    if (type === 'outgoing' && quantity > 0) {
+        document.getElementById('quantity').value = Math.min(quantity, 100);
+        document.getElementById('quantity').max = quantity;
+    }
+}
+
+// Очистить выбор товара
+function clearProductSelection() {
+    selectedProduct = null;
+    document.getElementById('product_id').value = '';
+    document.getElementById('selected_product').style.display = 'none';
+    document.getElementById('product_placements').style.display = 'none';
+    document.getElementById('placements_list').innerHTML = '';
+}
+
+// Поиск ячеек (откуда)
+document.getElementById('from_cell_search').addEventListener('input', function() {
+    searchCells(this.value, 'from_cell_results', selectFromCell);
+});
+
+// Поиск ячеек (куда)
+document.getElementById('to_cell_search').addEventListener('input', function() {
+    searchCells(this.value, 'to_cell_results', selectToCell);
+});
+
+// Общая функция поиска ячеек
+function searchCells(query, resultsId, selectCallback) {
+    const resultsDiv = document.getElementById(resultsId);
+    
+    if (query.length < 1) {
+        resultsDiv.style.display = 'none';
+        return;
+    }
+    
+    fetch(`/api/cells/search?q=${encodeURIComponent(query)}`)
+        .then(response => response.json())
+        .then(cells => {
+            if (cells.length === 0) {
+                resultsDiv.innerHTML = '<div class="search-result-item">Ячейки не найдены</div>';
+            } else {
+                resultsDiv.innerHTML = cells.map(cell => `
+                    <div class="search-result-item" onclick="${selectCallback.name}(${cell.id}, '${cell.full_location}', ${cell.load}, ${cell.capacity})">
+                        <h5>${cell.full_location}</h5>
+                        <p>Загруженность: ${cell.load}% | Свободно: ${cell.available_space}%</p>
+                    </div>
+                `).join('');
+            }
+            resultsDiv.style.display = 'block';
+        })
+        .catch(error => {
+            console.error('Ошибка поиска ячеек:', error);
+            resultsDiv.innerHTML = '<div class="search-result-item">Ошибка поиска</div>';
+            resultsDiv.style.display = 'block';
+        });
+}
+
+// Выбор исходной ячейки
+function selectFromCell(id, location, load, capacity) {
+    selectedFromCell = { id, location, load, capacity };
+    
+    document.getElementById('from_cell_search').value = location;
+    document.getElementById('from_cell_results').style.display = 'none';
+    document.getElementById('from_cell_id').value = id;
+    
+    updatePreview();
+}
+
+// Выбор целевой ячейки
+function selectToCell(id, location, load, capacity) {
+    selectedToCell = { id, location, load, capacity };
+    
+    document.getElementById('to_cell_search').value = location;
+    document.getElementById('to_cell_results').style.display = 'none';
+    document.getElementById('cell_id').value = id;
+    
+    // Показать информацию о загруженности
+    const cellInfo = document.getElementById('cell_info');
+    const loadFill = document.getElementById('cell_load_fill');
+    const loadPercent = document.getElementById('cell_load_percent');
+    const capacitySpan = document.getElementById('cell_capacity');
+    
+    if (load !== undefined && capacity !== undefined) {
+        loadFill.style.width = `${load}%`;
+        loadFill.style.backgroundColor = load > 80 ? 'var(--color-danger)' : 
+                                        load > 50 ? 'var(--color-accent)' : 
+                                        'var(--color-secondary)';
+        loadPercent.textContent = `${load}%`;
+        capacitySpan.textContent = `Вместимость: ${capacity} усл. ед.`;
+        cellInfo.style.display = 'block';
+    } else {
+        cellInfo.style.display = 'none';
+    }
+    
+    updatePreview();
+}
+
+// Обновить предпросмотр операции
+function updatePreview() {
+    const previewDiv = document.getElementById('operation_preview');
+    const contentDiv = document.getElementById('preview_content');
+    
+    const type = document.querySelector('input[name="operation_type"]:checked');
+    const quantity = document.getElementById('quantity').value;
+    
+    if (!type || !quantity || !selectedProduct) {
+        previewDiv.style.display = 'none';
+        return;
+    }
+    
+    const typeText = type.value === 'incoming' ? '📥 Приход товара' :
+                     type.value === 'outgoing' ? '📤 Расход товара' :
+                     type.value === 'move' ? '🔄 Перемещение товара' :
+                     '⚖️ Корректировка количества';
+    
+    let html = `
+        <div class="preview-item">
+            <div class="preview-label">Тип операции</div>
+            <div class="preview-value">${typeText}</div>
+        </div>
+        
+        <div class="preview-item">
+            <div class="preview-label">Товар</div>
+            <div class="preview-value">${selectedProduct.name}</div>
+            <div>Артикул: ${selectedProduct.article}</div>
+        </div>
+        
+        <div class="preview-item">
+            <div class="preview-label">Количество</div>
+            <div class="preview-value">${quantity} ${selectedProduct.measure}</div>
+        </div>
+    `;
+    
+    if (type.value === 'move') {
+        if (selectedFromCell) {
+            html += `
+                <div class="preview-item">
+                    <div class="preview-label">Откуда</div>
+                    <div class="preview-value">${selectedFromCell.location}</div>
+                </div>
+            `;
+        }
+        if (selectedToCell) {
+            html += `
+                <div class="preview-item">
+                    <div class="preview-label">Куда</div>
+                    <div class="preview-value">${selectedToCell.location}</div>
+                </div>
+            `;
+        }
+    } else if (type.value === 'outgoing' && selectedFromCell) {
+        html += `
+            <div class="preview-item">
+                <div class="preview-label">Откуда</div>
+                <div class="preview-value">${selectedFromCell.location}</div>
+            </div>
+        `;
+    } else if ((type.value === 'incoming' || type.value === 'adjustment') && selectedToCell) {
+        html += `
+            <div class="preview-item">
+                <div class="preview-label">Куда</div>
+                <div class="preview-value">${selectedToCell.location}</div>
+            </div>
+        `;
+    }
+    
+    contentDiv.innerHTML = html;
+    previewDiv.style.display = 'block';
+}
+
+// Предпросмотр операции
+function previewOperation() {
+    updatePreview();
+    
+    // Прокрутить к предпросмотру
+    document.getElementById('operation_preview').scrollIntoView({ 
+        behavior: 'smooth' 
+    });
+}
+
+// Валидация формы перед отправкой
+document.getElementById('operation-form').addEventListener('submit', function(event) {
+    const type = document.querySelector('input[name="operation_type"]:checked').value;
+    const productId = document.getElementById('product_id').value;
+    const quantity = document.getElementById('quantity').value;
+    
+    // Проверка обязательных полей
+    if (!productId || !quantity) {
+        event.preventDefault();
+        alert('Заполните обязательные поля: товар и количество');
+        return;
+    }
+    
+    // Проверка типа операции
+    if (type === 'move') {
+        const fromCellId = document.getElementById('from_cell_id').value;
+        const toCellId = document.getElementById('cell_id').value;
+        
+        if (!fromCellId || !toCellId) {
+            event.preventDefault();
+            alert('Для перемещения укажите исходную и целевую ячейки');
+            return;
+        }
+        
+        if (fromCellId === toCellId) {
+            event.preventDefault();
+            alert('Исходная и целевая ячейки должны быть разными');
+            return;
+        }
+    } else if (type === 'outgoing') {
+        const fromCellId = document.getElementById('from_cell_id').value;
+        
+        if (!fromCellId) {
+            if (!confirm('Не указана конкретная ячейка. Товар будет списан со всех доступных размещений. Продолжить?')) {
+                event.preventDefault();
+                return;
+            }
+        }
+    } else if (type === 'incoming' || type === 'adjustment') {
+        const toCellId = document.getElementById('cell_id').value;
+        
+        if (!toCellId) {
+            event.preventDefault();
+            alert('Укажите ячейку для размещения/корректировки');
+            return;
+        }
+    }
+    
+    // Показать индикатор загрузки
+    const submitBtn = document.getElementById('submit_btn');
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Обработка...';
+});
+
+// Инициализация
+document.addEventListener('DOMContentLoaded', function() {
+    showRelevantFields();
+    
+    // Обновлять предпросмотр при изменении количества
+    document.getElementById('quantity').addEventListener('input', updatePreview);
+    
+    // Обновлять предпросмотр при изменении примечаний
+    document.getElementById('notes').addEventListener('input', updatePreview);
+    
+    // Закрывать результаты поиска при клике вне
+    document.addEventListener('click', function(event) {
+        if (!event.target.closest('.search-container')) {
+            document.querySelectorAll('.search-results').forEach(div => {
+                div.style.display = 'none';
+            });
+        }
+    });
+});
+</script>
+{% endblock %}

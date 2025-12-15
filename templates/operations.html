@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+
+{% block title %}Управление операциями{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="card">
+        <div class="card-header">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h2 class="card-title">Управление операциями</h2>
+                <div>
+                    <a href="{{ url_for('add_operation') }}" class="btn btn-primary">
+                        + Добавить операцию
+                    </a>
+                    <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">
+                        ← Назад
+                    </a>
+                </div>
+            </div>
+        </div>
+        
+        <div class="operations-tabs">
+            <div class="tabs">
+                <button class="tab-btn active" onclick="showTab('all')">Все операции</button>
+                <button class="tab-btn" onclick="showTab('incoming')">Приходы</button>
+                <button class="tab-btn" onclick="showTab('outgoing')">Расходы</button>
+                <button class="tab-btn" onclick="showTab('move')">Перемещения</button>
+            </div>
+            
+            <div class="filters">
+                <div class="filter-group">
+                    <label for="date_filter">Дата:</label>
+                    <input type="date" id="date_filter" class="form-control">
+                </div>
+                <div class="filter-group">
+                    <label for="user_filter">Сотрудник:</label>
+                    <select id="user_filter" class="form-control">
+                        <option value="">Все сотрудники</option>
+                        <!-- Добавить список сотрудников -->
+                    </select>
+                </div>
+            </div>
+        </div>
+        
+        <div class="table-container">
+            <table class="table" id="operations-table">
+                <thead>
+                    <tr>
+                        <th>Дата</th>
+                        <th>Тип</th>
+                        <th>Товар</th>
+                        <th>Количество</th>
+                        <th>Откуда</th>
+                        <th>Куда</th>
+                        <th>Сотрудник</th>
+                        <th>Примечания</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for operation in operations %}
+                    <tr class="operation-row" data-type="{{ operation.operation_type }}">
+                        <td>{{ operation.operation_date.strftime('%d.%m.%Y %H:%M') }}</td>
+                        <td>
+                            <span class="operation-badge {{ operation.operation_type }}">
+                                {% if operation.operation_type == 'incoming' %}
+                                    📥 Приход
+                                {% elif operation.operation_type == 'outgoing' %}
+                                    📤 Расход
+                                {% elif operation.operation_type == 'move' %}
+                                    🔄 Перемещение
+                                {% else %}
+                                    ⚙️ Корректировка
+                                {% endif %}
+                            </span>
+                        </td>
+                        <td>
+                            <strong>{{ operation.product.name if operation.product else 'Товар #' + operation.product_id|string }}</strong><br>
+                            <small>{{ operation.product.article if operation.product else '' }}</small>
+                        </td>
+                        <td>
+                            {{ operation.quantity }} 
+                            {{ operation.product.measure.short_name if operation.product and operation.product.measure else 'шт' }}
+                        </td>
+                        <td>
+                            {% if operation.from_cell %}
+                                {% set cell = operation.from_cell %}
+                                {% set shelf = cell.shelf %}
+                                {% set line = shelf.line %}
+                                {% set warehouse = line.warehouse %}
+                                {{ warehouse.name if warehouse else '' }}<br>
+                                <small>Л{{ line.number if line else '?' }}-С{{ shelf.number if shelf else '?' }}-Я{{ cell.number }}</small>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if operation.to_cell %}
+                                {% set cell = operation.to_cell %}
+                                {% set shelf = cell.shelf %}
+                                {% set line = shelf.line %}
+                                {% set warehouse = line.warehouse %}
+                                {{ warehouse.name if warehouse else '' }}<br>
+                                <small>Л{{ line.number if line else '?' }}-С{{ shelf.number if shelf else '?' }}-Я{{ cell.number }}</small>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                        <td>{{ operation.user.fullname if operation.user else 'Неизвестно' }}</td>
+                        <td>
+                            {% if operation.notes %}
+                                <span class="notes-tooltip" title="{{ operation.notes }}">
+                                    📝
+                                </span>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if current_user.role == 'admin' %}
+                            <form method="POST" 
+                                  action="{{ url_for('delete_operation', operation_id=operation.id) }}"
+                                  onsubmit="return confirm('Удалить эту операцию?')"
+                                  style="display: inline;">
+                                <button type="submit" class="btn btn-danger btn-sm">
+                                    Удалить
+                                </button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="9" class="text-center">Операции не найдены</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        
+        <div class="table-footer">
+            <p>Показано операций: {{ operations|length }}</p>
+            {% if current_user.role == 'admin' %}
+            <button class="btn btn-secondary" onclick="exportOperations()">
+                Экспорт в Excel
+            </button>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+function showTab(tabName) {
+    // Обновляем активную кнопку
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('active');
+    });
+    event.target.classList.add('active');
+    
+    // Фильтруем таблицу
+    const rows = document.querySelectorAll('.operation-row');
+    rows.forEach(row => {
+        if (tabName === 'all' || row.dataset.type === tabName) {
+            row.style.display = '';
+        } else {
+            row.style.display = 'none';
+        }
+    });
+}
+
+function exportOperations() {
+    alert('Функция экспорта будет реализована позже');
+}
+
+// Фильтрация по дате
+document.getElementById('date_filter').addEventListener('change', function() {
+    const selectedDate = this.value;
+    const rows = document.querySelectorAll('.operation-row');
+    
+    rows.forEach(row => {
+        const dateCell = row.querySelector('td:first-child').textContent;
+        const rowDate = dateCell.split(' ')[0].split('.').reverse().join('-');
+        
+        if (!selectedDate || rowDate === selectedDate) {
+            row.style.display = '';
+        } else {
+            row.style.display = 'none';
+        }
+    });
+});
+
+// Инициализация тултипов
+document.querySelectorAll('.notes-tooltip').forEach(el => {
+    el.addEventListener('mouseenter', function() {
+        const tooltip = document.createElement('div');
+        tooltip.className = 'custom-tooltip';
+        tooltip.textContent = this.title;
+        tooltip.style.position = 'absolute';
+        tooltip.style.background = 'white';
+        tooltip.style.border = '1px solid var(--color-secondary)';
+        tooltip.style.padding = '0.5rem';
+        tooltip.style.borderRadius = 'var(--border-radius)';
+        tooltip.style.zIndex = '1000';
+        tooltip.style.maxWidth = '300px';
+        
+        const rect = this.getBoundingClientRect();
+        tooltip.style.left = rect.left + 'px';
+        tooltip.style.top = (rect.top - 10) + 'px';
+        
+        document.body.appendChild(tooltip);
+        this._tooltip = tooltip;
+    });
+    
+    el.addEventListener('mouseleave', function() {
+        if (this._tooltip) {
+            this._tooltip.remove();
+        }
+    });
+});
+</script>
+{% endblock %}

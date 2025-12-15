@@ -94,8 +94,17 @@ class Product(db.Model):
     description = db.Column(db.Text)
     min_quantity = db.Column(db.Integer, default=0)
     max_quantity = db.Column(db.Integer, default=1000)
+    current_quantity = db.Column(db.Integer, default=0)
+    barcode = db.Column(db.String(50), unique=True)
+    price = db.Column(db.Float, default=0.0)
     placements = db.relationship('Placement', backref='product', lazy=True)
     operations = db.relationship('Operation', backref='product', lazy=True)
+
+    def update_total_quantity(self):
+        """Обновляет общее количество товара на складе"""
+        total = sum(placement.quantity for placement in self.placements)
+        self.current_quantity = total
+        return total
 
 
 class Placement(db.Model):
@@ -110,17 +119,200 @@ class Placement(db.Model):
 class Operation(db.Model):
     __tablename__ = 'operations'
     id = db.Column(db.Integer, primary_key=True)
-    operation_type = db.Column(db.String(20), nullable=False)  # 'incoming' or 'outgoing'
+    operation_type = db.Column(db.String(20), nullable=False)  # 'incoming', 'outgoing', 'move', 'adjustment'
     product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=False)
-    cell_id = db.Column(db.Integer, db.ForeignKey('cells.id'))
+    from_cell_id = db.Column(db.Integer, db.ForeignKey('cells.id'))
+    to_cell_id = db.Column(db.Integer, db.ForeignKey('cells.id'))
     quantity = db.Column(db.Integer, nullable=False)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     operation_date = db.Column(db.DateTime, default=datetime.now)
+    notes = db.Column(db.Text)  # Примечания к операции
     user = db.relationship('User', backref='operations')
 
+    def __repr__(self):
+        return f'<Operation {self.id}: {self.operation_type} {self.quantity} of product {self.product_id}>'
 
-# with app.app_context():
-#
+
+def validate_operation_data(data):
+    """Валидация данных операции"""
+    errors = []
+
+    valid_types = ['incoming', 'outgoing', 'move', 'adjustment']
+    if data.get('operation_type') not in valid_types:
+        errors.append('Неверный тип операции')
+
+    try:
+        quantity = int(data.get('quantity', 0))
+        if quantity <= 0:
+            errors.append('Количество должно быть положительным числом')
+    except ValueError:
+        errors.append('Некорректное количество')
+
+    product = Product.query.get(data.get('product_id'))
+    if not product:
+        errors.append('Товар не найден')
+
+    return errors, quantity, product
+
+
+def process_operation(operation):
+    """
+    Обрабатывает операцию и обновляет размещения товаров
+    Возвращает (success, message)
+    """
+    try:
+        if operation.operation_type == 'incoming':
+            if not operation.to_cell_id:
+                return False, "Укажите ячейку для размещения"
+
+            placement = Placement.query.filter_by(
+                product_id=operation.product_id,
+                cell_id=operation.to_cell_id
+            ).first()
+
+            if placement:
+                placement.quantity += operation.quantity
+                placement.last_updated = datetime.now()
+            else:
+                placement = Placement(
+                    product_id=operation.product_id,
+                    cell_id=operation.to_cell_id,
+                    quantity=operation.quantity
+                )
+                db.session.add(placement)
+
+            cell = Cell.query.get(operation.to_cell_id)
+            if cell:
+                load_increase = min(operation.quantity, 100)
+                cell.current_load = min(100, (cell.current_load or 0) + load_increase)
+
+            return True, f"Добавлено {operation.quantity} единиц товара"
+
+        elif operation.operation_type == 'outgoing':
+            if not operation.from_cell_id:
+                placements = Placement.query.filter_by(
+                    product_id=operation.product_id
+                ).order_by(Placement.quantity.desc()).all()
+
+                if not placements:
+                    return False, "Товар не найден на складе"
+
+                remaining = operation.quantity
+                for placement in placements:
+                    if remaining <= 0:
+                        break
+
+                    to_take = min(remaining, placement.quantity)
+                    placement.quantity -= to_take
+                    remaining -= to_take
+
+                    cell = Cell.query.get(placement.cell_id)
+                    if cell:
+                        load_decrease = min(to_take, 100)
+                        cell.current_load = max(0, (cell.current_load or 0) - load_decrease)
+
+                    placement.last_updated = datetime.now()
+
+                if remaining > 0:
+                    return False, f"Недостаточно товара на складе. Не хватает {remaining} единиц"
+
+            else:
+                placement = Placement.query.filter_by(
+                    product_id=operation.product_id,
+                    cell_id=operation.from_cell_id
+                ).first()
+
+                if not placement:
+                    return False, "Товар не найден в указанной ячейке"
+
+                if placement.quantity < operation.quantity:
+                    return False, f"Недостаточно товара в ячейке. Доступно: {placement.quantity}"
+
+                placement.quantity -= operation.quantity
+                placement.last_updated = datetime.now()
+
+                cell = Cell.query.get(operation.from_cell_id)
+                if cell:
+                    load_decrease = min(operation.quantity, 100)
+                    cell.current_load = max(0, (cell.current_load or 0) - load_decrease)
+
+            return True, f"Списано {operation.quantity} единиц товара"
+
+        elif operation.operation_type == 'move':
+            if not operation.from_cell_id or not operation.to_cell_id:
+                return False, "Укажите исходную и целевую ячейки"
+
+            if operation.from_cell_id == operation.to_cell_id:
+                return False, "Исходная и целевая ячейки должны быть разными"
+
+            from_placement = Placement.query.filter_by(
+                product_id=operation.product_id,
+                cell_id=operation.from_cell_id
+            ).first()
+
+            if not from_placement:
+                return False, "Товар не найден в исходной ячейке"
+
+            if from_placement.quantity < operation.quantity:
+                return False, f"Недостаточно товара для перемещения. Доступно: {from_placement.quantity}"
+
+            from_placement.quantity -= operation.quantity
+            from_placement.last_updated = datetime.now()
+
+            from_cell = Cell.query.get(operation.from_cell_id)
+            if from_cell:
+                load_decrease = min(operation.quantity, 100)
+                from_cell.current_load = max(0, (from_cell.current_load or 0) - load_decrease)
+
+            to_placement = Placement.query.filter_by(
+                product_id=operation.product_id,
+                cell_id=operation.to_cell_id
+            ).first()
+
+            if to_placement:
+                to_placement.quantity += operation.quantity
+                to_placement.last_updated = datetime.now()
+            else:
+                to_placement = Placement(
+                    product_id=operation.product_id,
+                    cell_id=operation.to_cell_id,
+                    quantity=operation.quantity
+                )
+                db.session.add(to_placement)
+
+            to_cell = Cell.query.get(operation.to_cell_id)
+            if to_cell:
+                load_increase = min(operation.quantity, 100)
+                to_cell.current_load = min(100, (to_cell.current_load or 0) + load_increase)
+
+            return True, f"Перемещено {operation.quantity} единиц товара"
+
+        elif operation.operation_type == 'adjustment':
+            if not operation.to_cell_id:
+                return False, "Укажите ячейку для корректировки"
+
+            placement = Placement.query.filter_by(
+                product_id=operation.product_id,
+                cell_id=operation.to_cell_id
+            ).first()
+
+            if not placement:
+                return False, "Товар не найден в указанной ячейке"
+
+            placement.quantity = operation.quantity
+            placement.last_updated = datetime.now()
+
+            cell = Cell.query.get(operation.to_cell_id)
+            if cell:
+                cell.current_load = min(100, operation.quantity)
+
+            return True, f"Количество товара скорректировано до {operation.quantity} единиц"
+
+        else:
+            return False, "Неизвестный тип операции"
+
+    except Exception as e:
+        return False, str(e)
 
 
 @app.context_processor
@@ -133,6 +325,44 @@ def inject_stats():
 @login_manager.user_loader
 def load_user(user_id):
     return User.query.get(int(user_id))
+
+
+@app.route('/api/operation_stats')
+@login_required
+def get_operation_stats():
+    """API для получения статистики по операциям"""
+    today = datetime.now().date()
+
+    today_operations = Operation.query.filter(
+        db.func.date(Operation.operation_date) == today
+    ).all()
+
+    type_stats = {}
+    for op_type in ['incoming', 'outgoing', 'move', 'adjustment']:
+        count = Operation.query.filter(
+            Operation.operation_type == op_type,
+            db.func.date(Operation.operation_date) == today
+        ).count()
+        type_stats[op_type] = count
+
+    from sqlalchemy import func
+    popular_products = db.session.query(
+        Product.name,
+        func.sum(Operation.quantity).label('total_quantity')
+    ).join(Operation, Product.id == Operation.product_id
+           ).filter(db.func.date(Operation.operation_date) == today
+                    ).group_by(Product.id
+                               ).order_by(func.sum(Operation.quantity).desc()
+                                          ).limit(5).all()
+
+    return jsonify({
+        'today_total': len(today_operations),
+        'type_stats': type_stats,
+        'popular_products': [
+            {'name': name, 'quantity': int(qty)}
+            for name, qty in popular_products
+        ]
+    })
 
 
 @app.route('/')
@@ -410,54 +640,54 @@ def statistics():
                            end_date=end_date)
 
 
-@app.route('/api/add_operation', methods=['POST'])
-@login_required
-def add_operation():
-    if current_user.role != 'admin':
-        return jsonify({'error': 'Доступ запрещен'}), 403
-
-    data = request.json
-    operation_type = data.get('type')
-    product_id = data.get('product_id')
-    quantity = data.get('quantity')
-    cell_id = data.get('cell_id')
-
-    if not all([operation_type, product_id, quantity]):
-        return jsonify({'error': 'Не все поля заполнены'}), 400
-
-    operation = Operation(
-        operation_type=operation_type,
-        product_id=product_id,
-        cell_id=cell_id,
-        quantity=quantity,
-        user_id=current_user.id
-    )
-
-    if cell_id:
-        placement = Placement.query.filter_by(
-            product_id=product_id,
-            cell_id=cell_id
-        ).first()
-
-        if placement:
-            if operation_type == 'incoming':
-                placement.quantity += quantity
-            elif operation_type == 'outgoing':
-                placement.quantity -= quantity
-                if placement.quantity < 0:
-                    placement.quantity = 0
-        else:
-            placement = Placement(
-                product_id=product_id,
-                cell_id=cell_id,
-                quantity=quantity if operation_type == 'incoming' else -quantity
-            )
-            db.session.add(placement)
-
-    db.session.add(operation)
-    db.session.commit()
-
-    return jsonify({'success': True, 'operation_id': operation.id})
+# @app.route('/api/add_operation', methods=['POST'])
+# @login_required
+# def add_operation():
+#     if current_user.role != 'admin':
+#         return jsonify({'error': 'Доступ запрещен'}), 403
+#
+#     data = request.json
+#     operation_type = data.get('type')
+#     product_id = data.get('product_id')
+#     quantity = data.get('quantity')
+#     cell_id = data.get('cell_id')
+#
+#     if not all([operation_type, product_id, quantity]):
+#         return jsonify({'error': 'Не все поля заполнены'}), 400
+#
+#     operation = Operation(
+#         operation_type=operation_type,
+#         product_id=product_id,
+#         cell_id=cell_id,
+#         quantity=quantity,
+#         user_id=current_user.id
+#     )
+#
+#     if cell_id:
+#         placement = Placement.query.filter_by(
+#             product_id=product_id,
+#             cell_id=cell_id
+#         ).first()
+#
+#         if placement:
+#             if operation_type == 'incoming':
+#                 placement.quantity += quantity
+#             elif operation_type == 'outgoing':
+#                 placement.quantity -= quantity
+#                 if placement.quantity < 0:
+#                     placement.quantity = 0
+#         else:
+#             placement = Placement(
+#                 product_id=product_id,
+#                 cell_id=cell_id,
+#                 quantity=quantity if operation_type == 'incoming' else -quantity
+#             )
+#             db.session.add(placement)
+#
+#     db.session.add(operation)
+#     db.session.commit()
+#
+#     return jsonify({'success': True, 'operation_id': operation.id})
 
 
 @app.route('/api/cell_load')
@@ -579,6 +809,218 @@ def warehouse_load():
     return jsonify(load_data)
 
 
+@app.route('/operations')
+@login_required
+def operations():
+    """Страница управления операциями"""
+    recent_operations = Operation.query.order_by(
+        Operation.operation_date.desc()
+    ).limit(50).all()
+
+    return render_template('operations.html',
+                           operations=recent_operations)
+
+
+@app.route('/operations/add', methods=['GET', 'POST'])
+@login_required
+def add_operation():
+    """Страница добавления новой операции"""
+    if request.method == 'POST':
+        operation_type = request.form.get('operation_type')
+        product_id = request.form.get('product_id')
+        quantity = request.form.get('quantity')
+        cell_id = request.form.get('cell_id')
+        from_cell_id = request.form.get('from_cell_id')
+        notes = request.form.get('notes')
+
+        if not all([operation_type, product_id, quantity]):
+            flash('Заполните обязательные поля', 'danger')
+            return redirect(url_for('add_operation'))
+
+        try:
+            quantity = int(quantity)
+            product_id = int(product_id)
+            cell_id = int(cell_id) if cell_id else None
+            from_cell_id = int(from_cell_id) if from_cell_id else None
+
+            product = Product.query.get_or_404(product_id)
+
+            if cell_id:
+                cell = Cell.query.get(cell_id)
+                if not cell:
+                    flash('Указанная ячейка не найдена', 'danger')
+                    return redirect(url_for('add_operation'))
+
+            if from_cell_id:
+                from_cell = Cell.query.get(from_cell_id)
+                if not from_cell:
+                    flash('Указанная исходная ячейка не найдена', 'danger')
+                    return redirect(url_for('add_operation'))
+
+            operation = Operation(
+                operation_type=operation_type,
+                product_id=product_id,
+                to_cell_id=cell_id,
+                from_cell_id=from_cell_id,
+                quantity=quantity,
+                user_id=current_user.id,
+                notes=notes
+            )
+
+            success, message = process_operation(operation)
+
+            if success:
+                db.session.add(operation)
+
+                product.update_total_quantity()
+
+                db.session.commit()
+                flash(f'Операция успешно добавлена. {message}', 'success')
+                return redirect(url_for('operations'))
+            else:
+                flash(f'Ошибка: {message}', 'danger')
+                return redirect(url_for('add_operation'))
+
+        except ValueError:
+            flash('Некорректные данные', 'danger')
+            return redirect(url_for('add_operation'))
+        except Exception as e:
+            db.session.rollback()
+            flash(f'Ошибка при добавлении операции: {str(e)}', 'danger')
+            return redirect(url_for('add_operation'))
+
+    products = Product.query.order_by(Product.name).all()
+    cells = Cell.query.all()
+
+    cell_groups = {}
+    for cell in cells:
+        shelf = cell.shelf
+        line = shelf.line if shelf else None
+        warehouse = line.warehouse if line else None
+
+        if warehouse and line and shelf:
+            key = f"{warehouse.name} - Линия {line.number}"
+            if key not in cell_groups:
+                cell_groups[key] = []
+
+            cell_groups[key].append({
+                'id': cell.id,
+                'name': f"Стеллаж {shelf.number}, Ячейка {cell.number}",
+                'load': cell.current_load,
+                'capacity': cell.capacity
+            })
+
+    return render_template('add_operation.html',
+                           products=products,
+                           cell_groups=cell_groups)
+
+
+@app.route('/api/products/search')
+@login_required
+def search_products():
+    """API для поиска товаров"""
+    query = request.args.get('q', '')
+
+    if not query:
+        return jsonify([])
+
+    products = Product.query.filter(
+        (Product.name.ilike(f'%{query}%')) |
+        (Product.article.ilike(f'%{query}%'))
+    ).limit(10).all()
+
+    result = []
+    for product in products:
+        result.append({
+            'id': product.id,
+            'name': product.name,
+            'article': product.article,
+            'group': product.group.name if product.group else '',
+            'measure': product.measure.short_name if product.measure else 'шт',
+            'current_quantity': product.current_quantity
+        })
+
+    return jsonify(result)
+
+
+@app.route('/api/cells/search')
+@login_required
+def search_cells():
+    """API для поиска ячеек"""
+    query = request.args.get('q', '')
+
+    if not query:
+        return jsonify([])
+
+    cells = Cell.query.join(Shelf).join(Line).join(Warehouse).filter(
+        (Cell.number.contains(query)) |
+        (Shelf.number.contains(query)) |
+        (Line.number.contains(query)) |
+        (Warehouse.name.ilike(f'%{query}%'))
+    ).limit(10).all()
+
+    result = []
+    for cell in cells:
+        shelf = cell.shelf
+        line = shelf.line if shelf else None
+        warehouse = line.warehouse if line else None
+
+        result.append({
+            'id': cell.id,
+            'name': f"Ячейка {cell.number}",
+            'full_location': f"{warehouse.name if warehouse else 'Склад'} - Линия {line.number if line else '?'} - Стеллаж {shelf.number if shelf else '?'} - Ячейка {cell.number}",
+            'load': cell.current_load,
+            'capacity': cell.capacity,
+            'available_space': 100 - (cell.current_load or 0)
+        })
+
+    return jsonify(result)
+
+
+@app.route('/api/product/<int:product_id>/placements')
+@login_required
+def get_product_placements(product_id):
+    """API для получения размещений товара"""
+    placements = Placement.query.filter_by(product_id=product_id).all()
+
+    result = []
+    for placement in placements:
+        cell = Cell.query.get(placement.cell_id)
+        shelf = cell.shelf if cell else None
+        line = shelf.line if shelf else None
+        warehouse = line.warehouse if line else None
+
+        result.append({
+            'cell_id': placement.cell_id,
+            'quantity': placement.quantity,
+            'location': f"{warehouse.name if warehouse else 'Склад'} - Л{line.number if line else '?'}-С{shelf.number if shelf else '?'}-Я{cell.number if cell else '?'}",
+            'last_updated': placement.last_updated.strftime('%d.%m.%Y %H:%M')
+        })
+
+    return jsonify(result)
+
+
+@app.route('/operations/<int:operation_id>/delete', methods=['POST'])
+@login_required
+def delete_operation(operation_id):
+    """Удаление операции (только для админов)"""
+    if current_user.role != 'admin':
+        flash('Доступ запрещен', 'danger')
+        return redirect(url_for('operations'))
+
+    operation = Operation.query.get_or_404(operation_id)
+
+    try:
+        db.session.delete(operation)
+        db.session.commit()
+        flash('Операция удалена', 'success')
+    except Exception as e:
+        db.session.rollback()
+        flash(f'Ошибка при удалении операции: {str(e)}', 'danger')
+
+    return redirect(url_for('operations'))
+
+
 def create_test_placements():
     """Создание тестовых размещений товаров"""
     with app.app_context():
@@ -630,48 +1072,73 @@ def create_test_placements():
         print("Загрузка ячеек обновлена")
 
 
-def create_test_operations():
-    """Создание тестовых операций для демонстрации"""
+def test_operations():
+    """Тестирование создания операций"""
     with app.app_context():
+        print("Тестирование операций...")
+
         products = Product.query.all()
         cells = Cell.query.all()
         users = User.query.all()
 
         if not products or not cells or not users:
+            print("Недостаточно данных для тестирования")
             return
 
-        Operation.query.delete()
+        operations = []
 
-        for i in range(100):
+        for i in range(20):
             product = random.choice(products)
-            cell = random.choice(cells)
             user = random.choice(users)
-            operation_type = random.choice(['incoming', 'outgoing'])
-            quantity = random.randint(1, 100)
+            op_type = random.choice(['incoming', 'outgoing', 'move'])
 
-            days_ago = random.randint(0, 30)
-            hours_ago = random.randint(0, 23)
-            minutes_ago = random.randint(0, 59)
+            if op_type == 'incoming':
+                cell = random.choice(cells)
+                operation = Operation(
+                    operation_type='incoming',
+                    product_id=product.id,
+                    to_cell_id=cell.id,
+                    quantity=random.randint(1, 100),
+                    user_id=user.id,
+                    notes=f'Тестовый приход товара {product.name}'
+                )
 
-            operation_date = datetime.now() - timedelta(
-                days=days_ago,
-                hours=hours_ago,
-                minutes=minutes_ago
-            )
+            elif op_type == 'outgoing':
+                cell = random.choice(cells)
+                operation = Operation(
+                    operation_type='outgoing',
+                    product_id=product.id,
+                    from_cell_id=cell.id,
+                    quantity=random.randint(1, 50),
+                    user_id=user.id,
+                    notes=f'Тестовый расход товара {product.name}'
+                )
 
-            operation = Operation(
-                operation_type=operation_type,
-                product_id=product.id,
-                cell_id=cell.id,
-                quantity=quantity,
-                user_id=user.id,
-                operation_date=operation_date
-            )
+            else:
+                from_cell = random.choice(cells)
+                to_cell = random.choice([c for c in cells if c.id != from_cell.id])
 
-            db.session.add(operation)
+                operation = Operation(
+                    operation_type='move',
+                    product_id=product.id,
+                    from_cell_id=from_cell.id,
+                    to_cell_id=to_cell.id,
+                    quantity=random.randint(1, 30),
+                    user_id=user.id,
+                    notes=f'Тестовое перемещение товара {product.name}'
+                )
 
+            operations.append(operation)
+
+        db.session.add_all(operations)
         db.session.commit()
-        print("Тестовые операции созданы!")
+
+        print(f"Создано {len(operations)} тестовых операций")
+        print("\nПримеры созданных операций:")
+
+        for op in operations[:5]:
+            product = Product.query.get(op.product_id)
+            print(f"  • {op.operation_type}: {product.name} - {op.quantity} шт.")
 
 
 if __name__ == '__main__':
@@ -685,12 +1152,19 @@ if __name__ == '__main__':
             )
             admin.set_password('admin123')
             db.session.add(admin)
+            user = User(
+                fullname='Тестовый пользователь',
+                username='user1',
+                role='worker'
+            )
+            user.set_password('user123')
+            db.session.add(user)
             db.session.commit()
 
         if not Product.query.first():
             init_test_data()
         if not Operation.query.first():
-            create_test_operations()
+            test_operations()
         if not Placement.query.first():
             create_test_placements()
 

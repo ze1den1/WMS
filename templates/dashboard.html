@@ -143,18 +143,18 @@
         </div>
     </div>
     
-    {% if current_user.role == 'admin' %}
+
     <div class="admin-section">
-        <h2>Инструменты администратора</h2>
         <div class="admin-tools">
-            <a href="#" class="tool-card" onclick="addOperation()">
+            <a href="{{ url_for('add_operation') }}" class="tool-card">
                 <div class="tool-icon">➕</div>
                 <div class="tool-content">
                     <h3>Добавить операцию</h3>
-                    <p>Зарегистрировать приход или отгрузку товара</p>
+                    <p>Зарегистрировать приход, отгрузку или перемещение товара</p>
                 </div>
             </a>
-            
+    {% if current_user.role == 'admin' %}
+        <h2>Инструменты администратора</h2>
             <a href="#" class="tool-card">
                 <div class="tool-icon">🔄</div>
                 <div class="tool-content">

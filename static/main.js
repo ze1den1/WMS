@@ -54,3 +54,71 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 });
+
+function initOperationPage() {
+    if (document.getElementById('operations-table')) {
+        addOperationFilters();
+    }
+
+    if (document.getElementById('operation-form')) {
+        initOperationForm();
+    }
+}
+
+function addOperationFilters() {
+    const filterInputs = document.querySelectorAll('.filter-input');
+    filterInputs.forEach(input => {
+        input.addEventListener('input', function() {
+            filterOperationsTable();
+        });
+    });
+}
+
+function filterOperationsTable() {
+    const rows = document.querySelectorAll('#operations-table tbody tr');
+    const filters = {};
+
+    document.querySelectorAll('.filter-input').forEach(input => {
+        if (input.value) {
+            filters[input.id] = input.value.toLowerCase();
+        }
+    });
+
+    rows.forEach(row => {
+        let showRow = true;
+
+        for (const [filterId, filterValue] of Object.entries(filters)) {
+            const cellIndex = getCellIndexByFilterId(filterId);
+            if (cellIndex !== -1) {
+                const cellText = row.cells[cellIndex].textContent.toLowerCase();
+                if (!cellText.includes(filterValue)) {
+                    showRow = false;
+                    break;
+                }
+            }
+        }
+
+        row.style.display = showRow ? '' : 'none';
+    });
+}
+
+function getCellIndexByFilterId(filterId) {
+    const mapping = {
+        'date_filter': 0,
+        'type_filter': 1,
+        'product_filter': 2,
+        'user_filter': 6
+    };
+
+    return mapping[filterId] || -1;
+}
+
+function initOperationForm() {
+    console.log('Форма операции инициализирована');
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initOperationPage);
+} else {
+    initOperationPage();
+}
