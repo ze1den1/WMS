@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+
+{% block title %}{{ product.name }} - Детальная информация{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="card">
+        <div class="card-header">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h2 class="card-title">{{ product.name }}</h2>
+                <a href="{{ url_for('products') }}" class="btn btn-secondary">
+                    ← Назад к списку
+                </a>
+            </div>
+        </div>
+        
+        <div class="product-detail">
+            <div class="product-info">
+                <div class="info-section">
+                    <h3>Основная информация</h3>
+                    <div class="info-grid">
+                        <div class="info-item">
+                            <span class="info-label">Артикул:</span>
+                            <span class="info-value">{{ product.article }}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">Категория:</span>
+                            <span class="info-value">{{ product.group.name if product.group else 'Не указана' }}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">Единица измерения:</span>
+                            <span class="info-value">{{ product.measure.name if product.measure else 'штука' }}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">Описание:</span>
+                            <span class="info-value">{{ product.description or 'Описание отсутствует' }}</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="info-section">
+                    <h3>Текущее размещение</h3>
+                    {% if placements %}
+                    <div class="placements-grid">
+                        {% for placement in placements %}
+                        <div class="placement-card">
+                            <div class="placement-header">
+                                <h4>Местоположение #{{ placement.id }}</h4>
+                            </div>
+                            <div class="placement-body">
+                                {% if placement.cell %}
+                                <p><strong>Склад:</strong> {{ placement.cell.shelf.line.warehouse.name }}</p>
+                                <p><strong>Линия:</strong> {{ placement.cell.shelf.line.number }}</p>
+                                <p><strong>Стеллаж:</strong> {{ placement.cell.shelf.number }}</p>
+                                <p><strong>Ячейка:</strong> {{ placement.cell.number }}</p>
+                                <p><strong>Количество:</strong> {{ placement.quantity }}</p>
+                                <p><strong>Обновлено:</strong> {{ placement.last_updated.strftime('%d.%m.%Y %H:%M') }}</p>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="text-muted">Товар в настоящее время не размещен на складе</p>
+                    {% endif %}
+                </div>
+            </div>
+            
+            <div class="operations-section">
+                <h3>История операций</h3>
+                {% if operations %}
+                <div class="timeline">
+                    {% for operation in operations %}
+                    <div class="timeline-item {% if operation.operation_type == 'incoming' %}incoming{% else %}outgoing{% endif %}">
+                        <div class="timeline-header">
+                            <span class="timeline-date">{{ operation.operation_date.strftime('%d.%m.%Y %H:%M') }}</span>
+                            <span class="timeline-type badge 
+                                {% if operation.operation_type == 'incoming' %}badge-success{% else %}badge-danger{% endif %}">
+                                {% if operation.operation_type == 'incoming' %}
+                                    Приход
+                                {% else %}
+                                    Расход
+                                {% endif %}
+                            </span>
+                        </div>
+                        <div class="timeline-body">
+                            <p><strong>Количество:</strong> {{ operation.quantity }} {{ product.measure.short_name if product.measure else 'шт' }}</p>
+                            <p><strong>Сотрудник:</strong> {{ operation.user.fullname if operation.user else 'Неизвестно' }}</p>
+                            {% if operation.cell %}
+                            <p><strong>Местоположение:</strong>
+                                Ячейка {{ operation.cell.number }},
+                                Стеллаж {{ operation.cell.shelf.number }},
+                                Линия {{ operation.cell.shelf.line.number }}
+                            </p>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-muted">Операции с товаром отсутствуют</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

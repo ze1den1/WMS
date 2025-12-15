@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+
+{% block title %}Товары на складе{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Товары на складе</h2>
+        </div>
+        
+        <div class="filter-section">
+            <h3>Фильтры</h3>
+            <form method="GET" class="filter-form">
+                <div class="filter-grid">
+                    <div class="form-group">
+                        <label for="category">Категория</label>
+                        <select class="form-control" id="category" name="category">
+                            <option value="">Все категории</option>
+                            {% for category in categories %}
+                            <option value="{{ category.id }}" 
+                                    {% if filters.category == category.id|string %}selected{% endif %}>
+                                {{ category.name }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="name">Название товара</label>
+                        <input type="text" 
+                               class="form-control" 
+                               id="name" 
+                               name="name" 
+                               value="{{ filters.name }}"
+                               placeholder="Введите название">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="location">Место расположения</label>
+                        <input type="text" 
+                               class="form-control" 
+                               id="location" 
+                               name="location" 
+                               value="{{ filters.location }}"
+                               placeholder="Секция, стеллаж, ячейка">
+                    </div>
+                </div>
+                
+                <div class="filter-actions">
+                    <button type="submit" class="btn btn-primary">Применить фильтры</button>
+                    <a href="{{ url_for('products') }}" class="btn btn-secondary">Сбросить</a>
+                </div>
+            </form>
+        </div>
+        
+        <div class="table-container">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Артикул</th>
+                        <th>Название</th>
+                        <th>Категория</th>
+                        <th>Единица измерения</th>
+                        <th>Количество</th>
+                        <th>Местоположение</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for product in products %}
+                    <tr>
+                        <td>{{ product.article }}</td>
+                        <td>{{ product.name }}</td>
+                        <td>{{ product.group.name if product.group else 'Не указана' }}</td>
+                        <td>{{ product.measure.short_name if product.measure else 'шт' }}</td>
+                        <td>
+                            {% set total_quantity = namespace(value=0) %}
+                            {% for placement in product.placements %}
+                                {% set total_quantity.value = total_quantity.value + placement.quantity %}
+                            {% endfor %}
+                            {{ total_quantity.value }}
+                        </td>
+                        <td>
+                            {% for placement in product.placements %}
+                                {% if placement.cell %}
+                                    Секция {{ placement.cell.shelf.line.warehouse.name }},
+                                    Линия {{ placement.cell.shelf.line.number }},
+                                    Стеллаж {{ placement.cell.shelf.number }},
+                                    Ячейка {{ placement.cell.number }}<br>
+                                {% endif %}
+                            {% endfor %}
+                        </td>
+                        <td>
+                            <a href="{{ url_for('product_detail', product_id=product.id) }}" 
+                               class="btn btn-secondary btn-sm">
+                                Подробнее
+                            </a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="7" class="text-center">Товары не найдены</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        
+        {% if products %}
+        <div class="table-footer">
+            <p>Найдено товаров: {{ products|length }}</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

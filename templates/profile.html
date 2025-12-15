@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+
+{% block title %}Профиль сотрудника{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Профиль сотрудника</h2>
+        </div>
+        
+        <div class="profile-info">
+            <div class="info-row">
+                <span class="info-label">ФИО:</span>
+                <span class="info-value">{{ current_user.fullname }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Логин:</span>
+                <span class="info-value">{{ current_user.username }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Роль:</span>
+                <span class="info-value">
+                    {% if current_user.role == 'admin' %}
+                        Администратор
+                    {% else %}
+                        Сотрудник
+                    {% endif %}
+                </span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Дата регистрации:</span>
+                <span class="info-value">{{ current_user.created_at.strftime('%d.%m.%Y') }}</span>
+            </div>
+        </div>
+    </div>
+    
+    <div class="card mt-4">
+        <div class="card-header">
+            <h3 class="card-title">Изменение профиля</h3>
+        </div>
+        
+        <form method="POST" class="profile-form">
+            <div class="form-group">
+                <label for="fullname">ФИО</label>
+                <input type="text" 
+                       class="form-control" 
+                       id="fullname" 
+                       name="fullname" 
+                       value="{{ current_user.fullname }}"
+                       required>
+            </div>
+            
+            <button type="submit" name="update_profile" class="btn btn-primary">
+                Обновить данные
+            </button>
+        </form>
+    </div>
+    
+    <div class="card mt-4">
+        <div class="card-header">
+            <h3 class="card-title">Смена пароля</h3>
+        </div>
+        
+        <form method="POST" class="password-form">
+            <div class="form-group">
+                <label for="current_password">Текущий пароль</label>
+                <input type="password" 
+                       class="form-control" 
+                       id="current_password" 
+                       name="current_password" 
+                       required>
+            </div>
+            
+            <div class="form-group">
+                <label for="new_password">Новый пароль</label>
+                <input type="password" 
+                       class="form-control" 
+                       id="new_password" 
+                       name="new_password" 
+                       required
+                       minlength="6">
+            </div>
+            
+            <div class="form-group">
+                <label for="confirm_password">Подтверждение пароля</label>
+                <input type="password" 
+                       class="form-control" 
+                       id="confirm_password" 
+                       name="confirm_password" 
+                       required
+                       minlength="6">
+            </div>
+            
+            <button type="submit" name="change_password" class="btn btn-primary">
+                Сменить пароль
+            </button>
+        </form>
+    </div>
+</div>
+
+{% endblock %}

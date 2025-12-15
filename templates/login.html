@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Вход в систему{% endblock %}
+
+{% block content %}
+<div class="form-container">
+    <h2 class="text-center mb-4">Вход в систему</h2>
+    
+    <form method="POST" action="{{ url_for('login') }}">
+        <div class="form-group">
+            <label for="username">Имя пользователя</label>
+            <input type="text" 
+                   class="form-control" 
+                   id="username" 
+                   name="username" 
+                   required
+                   placeholder="Введите ваш логин">
+        </div>
+        
+        <div class="form-group">
+            <label for="password">Пароль</label>
+            <input type="password" 
+                   class="form-control" 
+                   id="password" 
+                   name="password" 
+                   required
+                   placeholder="Введите ваш пароль">
+        </div>
+        
+        <button type="submit" class="btn btn-primary btn-block">Войти</button>
+    </form>
+    
+    <div class="text-center mt-3">
+        <p>Для тестирования системы используйте:</p>
+        <p><strong>Логин:</strong> admin</p>
+        <p><strong>Пароль:</strong> admin123</p>
+    </div>
+</div>
+{% endblock %}

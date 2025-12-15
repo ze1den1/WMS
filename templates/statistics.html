@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+
+{% block title %}Статистика{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Статистика склада</h2>
+        </div>
+        
+        <div class="period-selector">
+            <form method="GET" class="period-form">
+                <label for="period">Период:</label>
+                <select class="form-control" id="period" name="period" onchange="this.form.submit()">
+                    <option value="day" {% if period == 'day' %}selected{% endif %}>За день</option>
+                    <option value="week" {% if period == 'week' %}selected{% endif %}>За неделю</option>
+                    <option value="month" {% if period == 'month' %}selected{% endif %}>За месяц</option>
+                </select>
+                <small class="form-text">
+                    Период: {{ start_date.strftime('%d.%m.%Y') }} - {{ end_date.strftime('%d.%m.%Y') }}
+                </small>
+            </form>
+        </div>
+        
+        <div class="stats-overview">
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-icon">📥</div>
+                    <div class="stat-value">{{ incoming_total }}</div>
+                    <div class="stat-label">Товаров прибыло</div>
+                </div>
+                
+                <div class="stat-card">
+                    <div class="stat-icon">📤</div>
+                    <div class="stat-value">{{ outgoing_total }}</div>
+                    <div class="stat-label">Товаров отгружено</div>
+                </div>
+                
+                <div class="stat-card">
+                    <div class="stat-icon">⚖️</div>
+                    <div class="stat-value {% if difference > 0 %}positive{% elif difference < 0 %}negative{% endif %}">
+                        {{ difference }}
+                    </div>
+                    <div class="stat-label">Разница (приход - расход)</div>
+                </div>
+                
+                <div class="stat-card">
+                    <div class="stat-icon">📊</div>
+                    <div class="stat-value">
+                        {% if incoming_total > 0 %}
+                            {{ ((outgoing_total / incoming_total) * 100)|round(1) }}%
+                        {% else %}
+                            0%
+                        {% endif %}
+                    </div>
+                    <div class="stat-label">Коэффициент оборачиваемости</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="stats-sections">
+            <div class="stat-section">
+                <h3>Загруженность секций</h3>
+                <div class="load-stats">
+                    <div class="load-category">
+                        <div class="load-label">
+                            <span class="load-color high"></span>
+                            <span>Высокая загрузка (>80%)</span>
+                        </div>
+                        <div class="load-value">{{ load_stats.high }} секций</div>
+                    </div>
+                    
+                    <div class="load-category">
+                        <div class="load-label">
+                            <span class="load-color medium"></span>
+                            <span>Средняя загрузка (50-80%)</span>
+                        </div>
+                        <div class="load-value">{{ load_stats.medium }} секций</div>
+                    </div>
+                    
+                    <div class="load-category">
+                        <div class="load-label">
+                            <span class="load-color low"></span>
+                            <span>Низкая загрузка (<50%)</span>
+                        </div>
+                        <div class="load-value">{{ load_stats.low }} секций</div>
+                    </div>
+                </div>
+                
+                <div class="load-visual">
+                    <div class="load-bar">
+                        <div class="load-segment high" style="width: {{ (load_stats.high / (load_stats.high + load_stats.medium + load_stats.low) * 100)|round(1) if (load_stats.high + load_stats.medium + load_stats.low) > 0 else 0 }}%"></div>
+                        <div class="load-segment medium" style="width: {{ (load_stats.medium / (load_stats.high + load_stats.medium + load_stats.low) * 100)|round(1) if (load_stats.high + load_stats.medium + load_stats.low) > 0 else 0 }}%"></div>
+                        <div class="load-segment low" style="width: {{ (load_stats.low / (load_stats.high + load_stats.medium + load_stats.low) * 100)|round(1) if (load_stats.high + load_stats.medium + load_stats.low) > 0 else 0 }}%"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="stat-section">
+                <h3>Статистика по категориям</h3>
+                <div class="table-container">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Категория</th>
+                                <th>Приход</th>
+                                <th>Расход</th>
+                                <th>Остаток</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for stat in category_stats %}
+                            <tr>
+                                <td>{{ stat.name }}</td>
+                                <td>{{ stat.incoming }}</td>
+                                <td>{{ stat.outgoing }}</td>
+                                <td>{{ stat.current }}</td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="4" class="text-center">Нет данных</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        
+        {% if current_user.role == 'admin' %}
+        <div class="recommendations-section">
+            <h3>Рекомендации по размещению</h3>
+            <div class="recommendations">
+                {% if load_stats.high > load_stats.low %}
+                <div class="recommendation warning">
+                    <div class="recommendation-icon">⚠️</div>
+                    <div class="recommendation-content">
+                        <h4>Неравномерная загрузка</h4>
+                        <p>Некоторые секции перегружены, в то время как другие используются недостаточно. Рассмотрите возможность перераспределения товаров.</p>
+                    </div>
+                </div>
+                {% endif %}
+                
+                {% if difference > 100 %}
+                <div class="recommendation info">
+                    <div class="recommendation-icon">💡</div>
+                    <div class="recommendation-content">
+                        <h4>Значительный приход товаров</h4>
+                        <p>За выбранный период на склад поступило значительно больше товаров, чем было отгружено. Проверьте наличие свободных мест.</p>
+                    </div>
+                </div>
+                {% endif %}
+                
+                {% if outgoing_total > incoming_total %}
+                <div class="recommendation success">
+                    <div class="recommendation-icon">✅</div>
+                    <div class="recommendation-content">
+                        <h4>Высокая оборачиваемость</h4>
+                        <p>Отличный показатель! Товары активно отгружаются со склада.</p>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Автоматическое обновление статистики каждые 5 минут
+    function updateStats() {
+        fetch('/api/cell_load')
+            .then(response => response.json())
+            .then(data => {
+                console.log('Статистика обновлена:', data);
+            })
+            .catch(error => console.error('Ошибка обновления статистики:', error));
+    }
+    
+    // Обновляем каждые 5 минут
+    setInterval(updateStats, 300000);
+});
+</script>
+{% endblock %}

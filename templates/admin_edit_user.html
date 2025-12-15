@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block title %}Редактирование сотрудника{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Редактирование сотрудника: {{ user.fullname }}</h2>
+        </div>
+        
+        <div class="card-body">
+            <form method="POST" class="edit-user-form">
+                <div class="form-group">
+                    <label for="fullname">ФИО *</label>
+                    <input type="text" 
+                           class="form-control" 
+                           id="fullname" 
+                           name="fullname" 
+                           value="{{ user.fullname }}"
+                           required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="username">Логин *</label>
+                    <input type="text" 
+                           class="form-control" 
+                           id="username" 
+                           name="username" 
+                           value="{{ user.username }}"
+                           required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="role">Роль *</label>
+                    <select class="form-control" id="role" name="role" required>
+                        <option value="worker" {% if user.role == 'worker' %}selected{% endif %}>Сотрудник</option>
+                        <option value="admin" {% if user.role == 'admin' %}selected{% endif %}>Администратор</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label for="new_password">Новый пароль (оставьте пустым, чтобы не менять)</label>
+                    <input type="password" 
+                           class="form-control" 
+                           id="new_password" 
+                           name="new_password"
+                           minlength="6"
+                           placeholder="Введите новый пароль">
+                    <small class="form-text">Если введете новый пароль, старый будет заменен</small>
+                </div>
+                
+                <div class="form-actions">
+                    <button type="submit" name="update_user" class="btn btn-primary">
+                        Сохранить изменения
+                    </button>
+                    <a href="{{ url_for('admin_users') }}" class="btn btn-secondary">Отмена</a>
+                </div>
+            </form>
+            
+            <div class="danger-zone mt-5">
+                <h3 class="text-danger">Опасная зона</h3>
+                <div class="danger-content">
+                    <p>Удаление сотрудника необратимо. Все операции, связанные с этим сотрудником, останутся в системе.</p>
+                    <form method="POST" onsubmit="return confirm('Вы уверены, что хотите удалить этого сотрудника?');">
+                        <button type="submit" name="delete_user" class="btn btn-danger">
+                            Удалить сотрудника
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

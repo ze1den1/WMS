@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block title %}Главная - WMS Система{% endblock %}
+
+{% block content %}
+<div class="hero">
+    <div class="hero-content">
+        <h1>Добро пожаловать в WMS Систему</h1>
+        <p class="hero-description">
+            Профессиональная система управления складом для эффективного контроля товаров, 
+            отслеживания перемещений и анализа статистики.
+        </p>
+        
+        <div class="hero-features">
+            <div class="feature">
+                <div class="feature-icon">📊</div>
+                <h3>Статистика в реальном времени</h3>
+                <p>Мониторинг прибывших и убывших товаров</p>
+            </div>
+            <div class="feature">
+                <div class="feature-icon">📦</div>
+                <h3>Управление товарами</h3>
+                <p>Полный контроль за перемещением товаров по складу</p>
+            </div>
+            <div class="feature">
+                <div class="feature-icon">🔍</div>
+                <h3>Детальное отслеживание</h3>
+                <p>История перемещений каждого товара</p>
+            </div>
+        </div>
+        
+        {% if not current_user.is_authenticated %}
+        <div class="auth-buttons">
+            <a href="{{ url_for('login') }}" class="btn btn-primary">Войти в систему</a>
+        </div>
+        {% else %}
+        <div class="auth-buttons">
+            <a href="{{ url_for('dashboard') }}" class="btn btn-primary">Перейти в панель управления</a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="info-section">
+    <h2>Основные возможности системы</h2>
+    
+    <div class="capabilities">
+        <div class="capability-card">
+            <h3>📈 Аналитика и отчеты</h3>
+            <ul>
+                <li>Статистика по категориям товаров</li>
+                <li>Загруженность секций склада</li>
+                <li>Отчеты за произвольный период</li>
+            </ul>
+        </div>
+        
+        <div class="capability-card">
+            <h3>👥 Управление сотрудниками</h3>
+            <ul>
+                <li>Разделение прав доступа</li>
+                <li>Профили сотрудников</li>
+                <li>История операций</li>
+            </ul>
+        </div>
+        
+        <div class="capability-card">
+            <h3>🏷️ Интеллектуальное размещение</h3>
+            <ul>
+                <li>Оптимальное распределение товаров</li>
+                <li>Контроль загрузки секций</li>
+                <li>Рекомендации по размещению</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}
